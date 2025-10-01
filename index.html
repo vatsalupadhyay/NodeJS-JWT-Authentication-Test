@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+       <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+       <script src="https://cdnjs.cloudflare.com/ajax/libs/axios/1.11.0/axios.min.js" integrity="sha512-h9644v03pHqrIHThkvXhB2PJ8zf5E9IyVnrSfZg8Yj8k4RsO4zldcQc4Bi9iVLUCCsqNY0b4WXVV4UB+wbWENA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+</head>
+<body>
+    
+<div class="container-fluid">
+            <h1 class="mb-4">Login</h1>
+           <main>
+            <div class="row">
+                <label for="username" >Username</label>
+                <input type="text" name="username" id="username">
+            </div>
+             <div class="row">
+                <label for="password">Password</label>
+                <input type="password" name="password" id="password">
+            </div>
+
+            <div>
+                <button onclick="login()">Login</button>
+                <button onclick="getDashboard()">Get Dashboard</button>
+                <button onclick="getSettings()">Get Settings</button>
+            </div>
+           </main>
+    
+
+</div>
+
+
+
+
+
+       <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+
+<script>
+    var token = '';
+    function login(){
+        const data ={
+         username : document.getElementById('username').value,
+        password : document.getElementById('password').value
+        };
+        
+        axios.post('/api/login', data)
+        .then(function (response) {
+            console.log(response);
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            
+            if (response && response.data && response.data.success){
+                const token = response.data.token;
+                localStorage.setItem('jwt', token);
+                getDashboard();
+            }
+        })
+        .catch(function (error) {
+            console.log(error);
+            alert('Login failed: ' + (error.response?.data?.err || 'Unknown error'));
+        });
+    }
+
+
+    function getDashboard(){
+        const token = localStorage.getItem('jwt');
+        if (!token) {
+            alert('No token found. Please login first.');
+            return;
+        }
+        
+        history.pushState({page: 'dashboard'}, 'Dashboard', '/dashboard');
+        
+        axios.get('/api/dashboard', {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        })
+       .then(res => {
+        if(res && res.data && res.data.success){
+            document.querySelector('h1').innerHTML = "Dashboard";
+            document.querySelector('main').innerHTML = `
+                <div class="alert alert-success">
+                    <h4>Welcome to the Dashboard!</h4>
+                    <p>${res.data.myContent}</p>
+                    <button onclick="logout()" class="btn btn-danger">Logout</button>
+                    <button onclick="getSettings()" class="btn btn-primary">Go to Settings</button>
+                </div>
+            `;
+        }
+       })
+       .catch(error => {
+           console.log(error);
+           handleTokenExpiration(error);
+       });
+    }
+
+    function getSettings(){
+        const token = localStorage.getItem('jwt');
+        if (!token) {
+            alert('No token found. Please login first.');
+            return;
+        }
+        
+        history.pushState({page: 'settings'}, 'Settings', '/settings');
+        
+        axios.get('/api/settings', {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        })
+       .then(res => {
+        if(res && res.data && res.data.success){
+            document.querySelector('h1').innerHTML = "Settings";
+            document.querySelector('main').innerHTML = `
+                <div class="alert alert-info">
+                    <h4>Account Settings</h4>
+                    <p>${res.data.myContent}</p>
+                    <button onclick="getDashboard()" class="btn btn-primary">Go to Dashboard</button>
+                    <button onclick="logout()" class="btn btn-danger">Logout</button>
+                </div>
+            `;
+        }
+       })
+       .catch(error => {
+           console.log(error);
+           handleTokenExpiration(error);
+       });
+    }
+
+
+    function logout(){
+        localStorage.removeItem('jwt');
+        history.pushState({page: 'login'}, 'Login', '/');
+        showLoginPage();
+    }
+
+    function showLoginPage(){
+        document.querySelector('h1').innerHTML = "Login";
+        document.querySelector('main').innerHTML = `
+            <div class="row">
+                <label for="username" >Username</label>
+                <input type="text" name="username" id="username">
+            </div>
+             <div class="row">
+                <label for="password">Password</label>
+                <input type="password" name="password" id="password">
+            </div>
+
+            <div>
+                <button onclick="login()">Login</button>
+                <button onclick="getDashboard()">Get Dashboard</button>
+                <button onclick="getSettings()">Get Settings</button>
+            </div>
+        `;
+    }
+
+    function handleTokenExpiration(error){
+        if (error.response && error.response.status === 401) {
+            alert('Your session has expired. Please login again.');
+            localStorage.removeItem('jwt');
+            window.location.href = '/';
+        } else {
+            alert('Access failed: ' + (error.response?.data?.err || 'Unknown error'));
+        }
+    }
+
+    function onLoad(){
+        const token = localStorage.getItem('jwt');
+        const currentPath = window.location.pathname;
+        
+        if (token) {
+            if (currentPath === '/dashboard') {
+                getDashboard();
+            } else if (currentPath === '/settings') {
+                getSettings();
+            } else {
+                getDashboard();
+            }
+        } else {
+            showLoginPage();
+        }
+    }
+
+    window.addEventListener('popstate', function(event) {
+        if (event.state) {
+            const token = localStorage.getItem('jwt');
+            if (token) {
+                if (event.state.page === 'dashboard') {
+                    getDashboard();
+                } else if (event.state.page === 'settings') {
+                    getSettings();
+                } else {
+                    showLoginPage();
+                }
+            } else {
+                showLoginPage();
+            }
+        } else {
+            onLoad();
+        }
+    });
+    
+    onLoad();
+
+</script> 
+
+</body>
+</html>
